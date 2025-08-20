@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Muckross Tour Map</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link href="https://api.mapbox.com/mapbox-gl-js/v2.15.0/mapbox-gl.css" rel="stylesheet">
+<script src="https://api.mapbox.com/mapbox-gl-js/v2.15.0/mapbox-gl.js"></script>
+<style>
+  body { margin:0; padding:0; }
+  #map { position:absolute; top:0; bottom:40%; width:100%; }
+  #player { position:absolute; bottom:0; width:100%; height:40%; }
+</style>
+</head>
+<body>
+<div id="map"></div>
+<div id="player">
+  <iframe width="100%" height="100%" scrolling="no" frameborder="no" allow="autoplay"
+    src="https://w.soundcloud.com/player/?url=https%3A//api.soundcloud.com/tracks/2156255298%3Fsecret_token%3Ds-PiiaRnitzaZ&color=%23ff5500&auto_play=false&hide_related=false&show_comments=true&show_user=true&show_reposts=false&show_teaser=true">
+  </iframe>
+</div>
+
+<script>
+mapboxgl.accessToken = 'pk.eyJ1IjoiZW9naGFub2QiLCJhIjoiY21lOXFwOGhyMHVvNTJrcXZnY3I1dGlnOSJ9.7g8Xb_w6p8QiMNloqwPVRQ';
+
+const map = new mapboxgl.Map({
+  container: 'map',
+  style: 'mapbox://styles/mapbox/outdoors-v12',
+  center: [-9.516, 52.017],
+  zoom: 13
+});
+
+map.addControl(new mapboxgl.NavigationControl());
+
+map.on('load', async () => {
+  try {
+    const routeData = await fetch('muckross_route.geojson').then(r => r.json());
+    const pointsData = await fetch('muckross_points.geojson').then(r => r.json());
+
+    // Add route
+    map.addSource('route', { type: 'geojson', data: routeData });
+    map.addLayer({
+      id: 'route-line',
+      type: 'line',
+      source: 'route',
+      paint: { 'line-color': '#ff5500', 'line-width': 4 }
+    });
+
+    // Add points
+    map.addSource('points', { type: 'geojson', data: pointsData });
+    map.addLayer({
+      id: 'points-layer',
+      type: 'circle',
+      source: 'points',
+      paint: { 'circle-radius': 6, 'circle-color': '#0066ff' }
+    });
+
+    // Fit map to route
+    const bounds = new mapboxgl.LngLatBounds();
+    routeData.features[0].geometry.coordinates.forEach(c => bounds.extend(c));
+    map.fitBounds(bounds, { padding: 50 });
+
+    // Add blue dot (user location)
+    if (navigator.geolocation) {
+      navigator.geolocation.watchPosition(position => {
+        const coords = [position.coords.longitude, position.coords.latitude];
+        const userData = { type: 'Feature', geometry: { type: 'Point', coordinates: coords } };
+
+        if (map.getSource('user')) {
+          map.getSource('user').setData(userData);
+        } else {
+          map.addSource('user', { type: 'geojson', data: userData });
+          map.addLayer({
+            id: 'user-layer',
+            type: 'circle',
+            source: 'user',
+            paint: { 'circle-radius': 8, 'circle-color': '#0000ff' }
+          });
+        }
+      }, err => console.error('Geolocation error:', err), { enableHighAccuracy: true });
+    } else {
+      console.warn('Geolocation not supported');
+    }
+
+  } catch (err) {
+    console.error('Error loading GeoJSON:', err);
+  }
+});
+</script>
+</body>
+</html>
